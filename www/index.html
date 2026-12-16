@@ -1,11 +1,701 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Camera Liquid Glass</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --glass-bg: rgba(255, 255, 255, 0.12);
+    --glass-border: rgba(255, 255, 255, 0.28);
+    --glass-highlight: rgba(255, 255, 255, 0.55);
+    --accent: #ffffff;
+    --danger: #ff3b5c;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
+    color: #fff;
+    user-select: none;
+  }
+
+  /* ===== STAGE ===== */
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    overflow: hidden;
+  }
+
+  #video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+    transition: transform .35s ease, opacity .35s ease;
+  }
+
+  #video.mirror { transform: scaleX(-1); }
+
+  /* ===== FLASH EFFECT ===== */
+  #flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 50;
+  }
+  #flash.fire { animation: flashAnim .45s ease-out; }
+  @keyframes flashAnim {
+    0%   { opacity: 0; }
+    12%  { opacity: .95; }
+    100% { opacity: 0; }
+  }
+
+  /* ===== LIVE PHOTO INDICATOR ===== */
+  #liveBadge {
+    position: absolute;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 99px;
+    background: rgba(255, 59, 92, 0.22);
+    border: 1px solid rgba(255, 59, 92, 0.55);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .6px;
+    box-shadow: 0 6px 22px rgba(255, 59, 92, .28);
+  }
+  #liveBadge.show { display: flex; }
+  #liveBadge .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 10px var(--danger);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: .35; transform: scale(.7); }
+  }
+
+  /* ===== TOP TITLE (LIQUID GLASS) ===== */
+  #titleWrap {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 10px 26px;
+    border-radius: 99px;
+    background: linear-gradient(135deg,
+      rgba(255,255,255,0.28) 0%,
+      rgba(255,255,255,0.10) 45%,
+      rgba(255,255,255,0.20) 100%);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(22px) saturate(190%);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    box-shadow:
+      0 8px 32px rgba(0,0,0,.35),
+      inset 0 1px 1px var(--glass-highlight),
+      inset 0 -1px 2px rgba(255,255,255,.12);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* kilau liquid bergerak */
+  #titleWrap::before {
+    content: '';
+    position: absolute;
+    inset: -50%;
+    background: linear-gradient(115deg,
+      transparent 35%,
+      rgba(255,255,255,.55) 50%,
+      transparent 65%);
+    animation: shimmer 4.5s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes shimmer {
+    0%   { transform: translateX(-120%) rotate(8deg); }
+    100% { transform: translateX(120%) rotate(8deg); }
+  }
+  #titleWrap span {
+    position: relative;
+    z-index: 1;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-shadow: 0 1px 6px rgba(0,0,0,.45);
+    background: linear-gradient(180deg, #fff, #cfe4ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* ===== TOP CONTROLS ===== */
+  .top-bar {
+    position: absolute;
+    top: 18px;
+    left: 0;
+    right: 0;
+    z-index: 31;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+  .top-bar > * { pointer-events: auto; }
+
+  .glass-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg,
+      rgba(255,255,255,0.30) 0%,
+      rgba(255,255,255,0.12) 100%);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow:
+      0 6px 20px rgba(0,0,0,.35),
+      inset 0 1px 1px var(--glass-highlight);
+    cursor: pointer;
+    transition: transform .15s ease, background .2s ease;
+    color: #fff;
+  }
+  .glass-btn:active { transform: scale(.9); }
+  .glass-btn svg { width: 22px; height: 22px; fill: currentColor; }
+
+  /* ===== BOTTOM CONTROLS ===== */
+  #bottomBar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    padding: 18px 22px 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(to top, rgba(0,0,0,.55), transparent);
+  }
+
+  /* Tombol putih (shutter) */
+  #shutterWrap {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #shutter {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 4px solid rgba(255,255,255,.55);
+    box-shadow:
+      0 0 0 4px rgba(255,255,255,.22),
+      0 8px 26px rgba(0,0,0,.45),
+      inset 0 2px 4px rgba(255,255,255,.9);
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .2s ease;
+  }
+  #shutter:active {
+    transform: scale(.88);
+    box-shadow: 0 0 0 4px rgba(255,255,255,.35), 0 4px 14px rgba(0,0,0,.45);
+  }
+  #shutter.recording {
+    background: var(--danger);
+    border-color: rgba(255,255,255,.65);
+    box-shadow:
+      0 0 0 4px rgba(255,59,92,.28),
+      0 0 22px rgba(255,59,92,.65);
+  }
+  /* cincin progress rekam */
+  #shutterRing {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(var(--danger) 0deg, transparent 0deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  #shutterRing.show { opacity: 1; }
+
+  /* Mode switch (Foto / Video) */
+  #modeSwitch {
+    position: absolute;
+    left: 50%;
+    bottom: 118px;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.10);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    box-shadow: 0 6px 20px rgba(0,0,0,.3), inset 0 1px 1px var(--glass-highlight);
+  }
+  #modeSwitch button {
+    background: transparent;
+    border: none;
+    color: rgba(255,255,255,.65);
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    padding: 7px 16px;
+    border-radius: 99px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .2s ease;
+  }
+  #modeSwitch button.active {
+    background: rgba(255,255,255,.92);
+    color: #111;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25);
+  }
+
+  /* Small glass pills (galeri & flip) */
+  .pill-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg,
+      rgba(255,255,255,0.26) 0%,
+      rgba(255,255,255,0.10) 100%);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 6px 20px rgba(0,0,0,.35), inset 0 1px 1px var(--glass-highlight);
+    cursor: pointer;
+    color: #fff;
+    transition: transform .15s ease;
+    overflow: hidden;
+    position: relative;
+  }
+  .pill-btn:active { transform: scale(.88); }
+  .pill-btn svg { width: 24px; height: 24px; fill: currentColor; }
+
+  /* Thumbnail hasil foto terakhir */
+  #thumb {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    border-radius: 50%;
+    display: none;
+  }
+  #thumb.show { display: block; }
+
+  /* Timer rekam */
+  #timer {
+    position: absolute;
+    top: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 6px 14px;
+    border-radius: 99px;
+    background: rgba(0,0,0,.45);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,.2);
+  }
+  #timer.show { display: flex; }
+
+  /* Preview hasil */
+  #resultOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0,0,0,.92);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    gap: 18px;
+  }
+  #resultOverlay.show { display: flex; }
+  #resultOverlay img, #resultOverlay video {
+    max-width: 100%;
+    max-height: 72vh;
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    border: 1px solid rgba(255,255,255,.15);
+  }
+  #resultOverlay .actions {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    max-width: 420px;
+  }
+  .glass-btn-wide {
+    flex: 1;
+    padding: 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: inherit;
+    color: #fff;
+    background: linear-gradient(135deg,
+      rgba(255,255,255,0.26) 0%,
+      rgba(255,255,255,0.10) 100%);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 6px 20px rgba(0,0,0,.35), inset 0 1px 1px var(--glass-highlight);
+    cursor: pointer;
+    transition: transform .15s;
+  }
+  .glass-btn-wide:active { transform: scale(.96); }
+  .glass-btn-wide.primary {
+    background: linear-gradient(135deg, #fff, #d8e8ff);
+    color: #0a1020;
+    border-color: rgba(255,255,255,.8);
+  }
+
+  /* Error kamera */
+  #errorMsg {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 30px;
+    text-align: center;
+    background: rgba(0,0,0,.9);
+    gap: 14px;
+  }
+  #errorMsg.show { display: flex; }
+  #errorMsg h2 { font-size: 18px; }
+  #errorMsg p { font-size: 13.5px; color: #9aa8c7; max-width: 320px; }
+  #errorMsg button {
+    margin-top: 8px;
+    padding: 12px 26px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #5b8cff, #7c5cff);
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  /* Responsif layar kecil */
+  @media (max-width: 380px) {
+    #titleWrap { padding: 8px 18px; }
+    #titleWrap span { font-size: 13.5px; }
+    #shutterWrap { width: 70px; height: 70px; }
+    #shutter { width: 62px; height: 62px; }
+    .pill-btn { width: 50px; height: 50px; }
+  }
+</style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
-</body>
-</html>
+<body>
+
+<div id="stage">
+
+  <video id="video" autoplay playsinline muted></video>
+
+  <!-- Flash -->
+  <div id="flash"></div>
+
+  <!-- Title Liquid Glass -->
+  <div id="titleWrap"><span>Camera Liquid Glass</span></div>
+
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <button class="glass-btn" id="btnFlip" title="Ganti kamera">
+      <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+    </button>
+    <button class="glass-btn" id="btnFlash" title="Flash">
+      <svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
+    </button>
+  </div>
+
+  <!-- Live Photo Badge -->
+  <div id="liveBadge"><span class="dot"></span> LIVE PHOTO</div>
+
+  <!-- Timer -->
+  <div id="timer"><span>●</span><span id="timerText">00:00</span></div>
+
+  <!-- Mode Switch -->
+  <div id="modeSwitch">
+    <button data-mode="photo" class="active">FOTO</button>
+    <button data-mode="video">VIDEO</button>
+  </div>
+
+  <!-- Bottom Bar -->
+  <div id="bottomBar">
+    <!-- Galeri / thumbnail -->
+    <button class="pill-btn" id="btnGallery" title="Galeri">
+      <div id="thumb"></div>
+      <svg id="galleryIcon" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+    </button>
+
+    <!-- Shutter putih -->
+    <div id="shutterWrap">
+      <div id="shutterRing"></div>
+      <button id="shutter" aria-label="Ambil foto / rekam"></button>
+    </div>
+
+    <!-- Flip cepat -->
+    <button class="pill-btn" id="btnFlip2" title="Ganti kamera">
+      <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+    </button>
+  </div>
+
+  <!-- Error -->
+  <div id="errorMsg">
+    <h2>Kamera tidak dapat diakses</h2>
+    <p id="errorText">Pastikan browser memberi izin kamera dan halaman dibuka via HTTPS atau localhost.</p>
+    <button id="btnRetry">Coba Lagi</button>
+  </div>
+
+</div>
+
+<!-- Preview hasil -->
+<div id="resultOverlay">
+  <div id="resultContent"></div>
+  <div class="actions">
+    <button class="glass-btn-wide" id="btnCloseResult">Tutup</button>
+    <button class="glass-btn-wide primary" id="btnDownload">Unduh</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- ELEMEN ----------
+  const video      = document.getElementById('video');
+  const flash      = document.getElementById('flash');
+  const liveBadge  = document.getElementById('liveBadge');
+  const timer      = document.getElementById('timer');
+  const timerText  = document.getElementById('timerText');
+  const shutter    = document.getElementById('shutter');
+  const shutterRing= document.getElementById('shutterRing');
+  const btnFlip    = document.getElementById('btnFlip');
+  const btnFlip2   = document.getElementById('btnFlip2');
+  const btnFlash   = document.getElementById('btnFlash');
+  const btnGallery = document.getElementById('btnGallery');
+  const thumb      = document.getElementById('thumb');
+  const galleryIcon= document.getElementById('galleryIcon');
+  const modeSwitch = document.getElementById('modeSwitch');
+  const errorMsg   = document.getElementById('errorMsg');
+  const errorText  = document.getElementById('errorText');
+  const btnRetry   = document.getElementById('btnRetry');
+
+  const resultOverlay = document.getElementById('resultOverlay');
+  const resultContent = document.getElementById('resultContent');
+  const btnCloseResult= document.getElementById('btnCloseResult');
+  const btnDownload   = document.getElementById('btnDownload');
+
+  // ---------- STATE ----------
+  let stream        = null;
+  let facingMode    = 'environment'; // 'environment' = belakang, 'user' = depan
+  let mode          = 'photo';       // 'photo' | 'video'
+  let flashOn       = false;
+  let recording     = false;
+  let mediaRecorder = null;
+  let recordedChunks= [];
+  let recordStart   = 0;
+  let timerInterval = null;
+  let liveMode      = true;          // foto live aktif
+  let lastResult    = null;          // { type, blob, url }
+  let liveCanvas    = null;
+  let liveCtx       = null;
+
+  // ---------- START KAMERA ----------
+  async function startCamera() {
+    stopCamera();
+    try {
+      const constraints = {
+        video: {
+          facingMode: { ideal: facingMode },
+          width:  { ideal: 1920 },
+          height: { ideal: 1080 }
+        },
+        audio: mode === 'video'
+      };
+
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+
+      // Mirror hanya untuk kamera depan
+      video.classList.toggle('mirror', facingMode === 'user');
+
+      errorMsg.classList.remove('show');
+
+      // Terapkan flash jika didukung
+      applyTorch();
+
+    } catch (err) {
+      console.error('Kamera error:', err);
+      showError(err);
+    }
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+  }
+
+  function showError(err) {
+    let msg = 'Pastikan browser memberi izin kamera dan halaman dibuka via HTTPS atau localhost.';
+    if (err && err.name === 'NotAllowedError') msg = 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser.';
+    if (err && err.name === 'NotFoundError')   msg = 'Tidak ada kamera yang terdeteksi di perangkat ini.';
+    if (err && err.name === 'NotReadableError')msg = 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.';
+    errorText.textContent = msg;
+    errorMsg.classList.add('show');
+  }
+
+  // ---------- TORCH / FLASH ----------
+  function applyTorch() {
+    if (!stream) return;
+    const track = stream.getVideoTracks()[0];
+    if (!track) return;
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) {
+      track.applyConstraints({ advanced: [{ torch: flashOn }] }).catch(() => {});
+    }
+  }
+
+  btnFlash.addEventListener('click', function () {
+    flashOn = !flashOn;
+    btnFlash.style.background = flashOn
+      ? 'linear-gradient(135deg, #ffd54a, #ff9f1a)'
+      : '';
+    btnFlash.style.color = flashOn ? '#1a1a1a' : '';
+    applyTorch();
+  });
+
+  // ---------- FLIP KAMERA ----------
+  async function flipCamera() {
+    if (recording) return; // jangan flip saat merekam
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    await startCamera();
+  }
+  btnFlip.addEventListener('click', flipCamera);
+  btnFlip2.addEventListener('click', flipCamera);
+
+  // ---------- MODE SWITCH ----------
+  modeSwitch.querySelectorAll('button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (recording) return;
+      mode = btn.dataset.mode;
+
+      modeSwitch.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      // Live photo badge hanya di mode foto
+      liveBadge.classList.toggle('show', mode === 'photo' && liveMode);
+
+      // Restart kamera untuk menyesuaikan audio (video butuh audio)
+      startCamera();
+    });
+  });
+
+  // ---------- SHUTTER ----------
+  shutter.addEventListener('click', function () {
+    if (mode === 'photo') {
+      takePhoto();
+    } else {
+      if (recording) stopRecording();
+      else startRecording();
+    }
+  });
+
+  // ============ FOTO LIVE ============
+  // Foto live = capture beberapa frame beruntun (burst) lalu gabungkan
+  // menjadi satu gambar "live" (efek multi-frame / animasi halus).
+  // Kita implementasikan sebagai:
+  //  - Ambil 8 frame cepat (interval ~80ms)
+  //  - Frame utama disimpan sebagai JPEG
+  //  - Semua frame disimpan untuk efek "live" (bisa diunduh sebagai strip)
+  async function takePhoto() {
+    if (!stream) return;
+
+    // Efek flash visual
+    fireFlash();
+
+    // Jika live photo aktif, ambil burst frame
+    if (liveMode) {
+      await captureLivePhoto();
+    } else {
+      captureSingleFrame();
+    }
+  }
+
+  function fireFlash() {
+    flash.classList.remove('fire');
+    void flash.offsetWidth; // reflow
+    flash.classList.add('fire');
+  }
+
+  function grabFrameToCanvas(canvas) {
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
+    canvas.width  = vw;
+    canvas.height = vh;
+    const ctx = canvas.getContext('2d');
+
+    // Mirror jika kamera depan agar hasil sesuai preview
+    if (facingMode === 'user') {
+      ctx.save();
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, -vw, 0, vw, vh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(video, 0, 0, vw, vh);
+    }
+    return canvas;
+  }
+
+  function captureSingleFrame() {
+    const canvas = document.createElement('canvas');
+    grabFrameToCanvas(canvas);
+
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      const url = URL.createObjectURL(bl
